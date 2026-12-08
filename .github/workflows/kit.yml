@@ -8,63 +8,75 @@ permissions:
 jobs:
   kit:
     runs-on: ubuntu-24.04
+    timeout-minutes: 350
     steps:
+      - name: Make room for the iOS build
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/local/.ghcup /usr/share/swift || true
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Package the v1.2 kit
+      - name: Reject the old prebuilt kit tag
+        if: startsWith(github.ref, 'refs/tags/kit-v')
+        run: |
+          version=${GITHUB_REF_NAME#kit-v}
+          [[ "$version" != 1.2 ]] || { echo "kit-v1.2 is the old prebuilt release; choose a new version" >&2; exit 1; }
+      - name: Build dependencies
         run: |
           set -euo pipefail
-          prebuilt=devices/munch/kit/prebuilt
-          test -s "$prebuilt/BUILD"
-          test -s "$prebuilt/SHA256SUMS"
-          (cd devices/munch/kit && sha256sum --check --quiet prebuilt/SHA256SUMS)
-
-          version=$(sed -n '1s/^munch kit \([^,]*\),.*/\1/p' "$prebuilt/BUILD")
-          source_commit=$(awk '$1 == "source:" { print $NF }' "$prebuilt/BUILD")
-          [[ "$version" == 1.2 ]]
-          [[ "$source_commit" =~ ^[0-9a-f]{40}$ ]]
-          git cat-file -e "$source_commit^{commit}"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential clang lld llvm flex bison m4 perl python3 python3-venv autoconf \
+            automake libtool gawk git curl xz-utils lz4 meson ninja-build zip unzip cpio bc pkg-config python3-dev \
+            uuid-dev libbsd-dev libbz2-dev libcrypt-dev libexpat1-dev libffi-dev libfl-dev liblz4-dev libmd-dev \
+            libncurses-dev libplist-dev libssl-dev libxml2-dev libxxhash-dev zlib1g-dev > /dev/null
+          sudo update-alternatives --set awk /usr/bin/gawk
+          curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/7z.tar.xz \
+            https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz
+          sudo tar -xJf /tmp/7z.tar.xz -C /usr/local/bin 7zz
+          sudo ln -sf /usr/local/bin/7zz /usr/local/bin/7z
+          7z | sed -n '1,2p'
+      - name: theos toolchain and iOS 16.5 SDK
+        run: |
+          set -euo pipefail
+          T=$HOME/theos
+          mkdir -p "$T/toolchain/linux/iphone" "$T/sdks" /tmp/tc
+          curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/tc.tar.xz \
+            https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz
+          tar -xJf /tmp/tc.tar.xz -C /tmp/tc
+          c=$(find /tmp/tc -path '*/bin/clang' \( -type f -o -type l \) | head -1)
+          [ -n "$c" ] || { echo "no bin/clang in the toolchain archive"; find /tmp/tc -maxdepth 3; exit 1; }
+          cp -a "$(dirname "$(dirname "$c")")"/. "$T/toolchain/linux/iphone/"
+          test -x "$T/toolchain/linux/iphone/bin/ldid"
+          git clone -q --filter=blob:none --sparse --depth 1 https://github.com/theos/sdks "$T/sdks-git"
+          git -C "$T/sdks-git" sparse-checkout set iPhoneOS16.5.sdk
+          ln -s ../sdks-git/iPhoneOS16.5.sdk "$T/sdks/iPhoneOS16.5.sdk"
+          echo "THEOS=$T" >> "$GITHUB_ENV"
+          echo "$T/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
+          "$T/toolchain/linux/iphone/bin/clang" --version | head -1
+      - name: Build the fresh kit
+        run: |
+          set -euo pipefail
           if [[ "$GITHUB_REF" == refs/tags/kit-v* ]]; then
-            [[ "${GITHUB_REF_NAME#kit-v}" == "$version" ]] || {
-              echo "This prebuilt is kit $version; refusing to publish it under $GITHUB_REF_NAME" >&2
-              exit 1
-            }
+            version=${GITHUB_REF_NAME#kit-v}
+          else
+            version="dev-${GITHUB_SHA:0:8}"
           fi
-
-          name=munch-kit-$version
-          kit_dir="$RUNNER_TEMP/$name"
-          mkdir -p "$kit_dir/prebuilt" "$kit_dir/source"
-          cp -a "$prebuilt/." "$kit_dir/prebuilt/"
-          # Restore POSIX execute bits lost when these assets were copied from Windows.
-          find "$kit_dir/prebuilt/userland" -maxdepth 1 -type f ! -name '*.h' -exec chmod 755 {} +
-          chmod 755 "$kit_dir/prebuilt/apps/SystemCheck.app/SystemCheck"
-          # Use the exact source revision recorded with these prebuilts, not the current branch.
-          git archive --format=tar "$source_commit" | tar -xf - -C "$kit_dir/source"
-          cp "$kit_dir/source/devices/munch/kit/assemble.sh" "$kit_dir/assemble.sh"
-          cp "$kit_dir/source/devices/munch/kit/assemble.bat" "$kit_dir/assemble.bat"
-          cp "$kit_dir/source/devices/munch/kit/README.md" "$kit_dir/README.md"
-          chmod 755 "$kit_dir/assemble.sh"
-          test -x "$kit_dir/prebuilt/userland/init"
-          test -x "$kit_dir/prebuilt/apps/SystemCheck.app/SystemCheck"
-          (cd "$kit_dir" && sha256sum --check --quiet prebuilt/SHA256SUMS)
-          echo "Prebuilt checksums verified."
-          python3 - "$RUNNER_TEMP" "$name" <<'PY'
-          import os
-          import sys
-          import zipfile
-
-          out, name = sys.argv[1:]
-          with zipfile.ZipFile(os.path.join(out, name + ".zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-              for top, dirs, files in os.walk(os.path.join(out, name)):
-                  dirs.sort()
-                  for filename in sorted(files):
-                      path = os.path.join(top, filename)
-                      archive.write(path, os.path.relpath(path, out))
-          PY
+          bash devices/munch/kit/build-kit.sh "$RUNNER_TEMP/kit" "$version"
           echo "KIT_VERSION=$version" >> "$GITHUB_ENV"
-          echo "KIT_NAME=$name" >> "$GITHUB_ENV"
-          echo "KIT_ZIP=$RUNNER_TEMP/$name.zip" >> "$GITHUB_ENV"
+          echo "KIT_NAME=munch-kit-$version" >> "$GITHUB_ENV"
+          echo "KIT_ZIP=$RUNNER_TEMP/kit/munch-kit-$version.zip" >> "$GITHUB_ENV"
+      - name: Build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munch-kit-build-logs
+          path: |
+            ${{ runner.temp }}/kit*.log
+            xnu-deps/*.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.KIT_NAME }}
@@ -77,4 +89,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" "$KIT_ZIP" \
             --title "munch kit $KIT_VERSION" \
-            --notes "Prebuilt POCO F4 (munch) kit. The source/ tree is pinned to the revision recorded in prebuilt/BUILD."
+            --notes "Freshly built POCO F4 (munch) kernel and userland from the source revision recorded in prebuilt/BUILD. The iOS 16.5 IPSW is used only for linking and is not included."

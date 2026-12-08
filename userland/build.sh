@@ -104,6 +104,7 @@
 #   PREBUILT=1       do not compile anything: take our programs from ../prebuilt/userland (this is also
 #                    what happens when the cross toolchain is not set up, see ../xnu-deps/setup.sh);
 #                    the images are then made of them and of the Darwin files alone (python3)
+#   COMPILE_ONLY=1   build the programs and libraries in obj/ and stop before making any images
 #   METAL_SEED=1   include a host-generated AIR translation seed in a Munch METAL=1 RAM build.
 #   CHECK=1          check every image (every container) as it is made: apfsck has to find it clean and
 #                    the kernel's apfs_lib has to read every volume back as the directory it was made of
@@ -222,6 +223,15 @@ if [ "$USB_IPHONE" = 1 ]; then
 fi
 
 if [ -z "$PREBUILT" ] && ! command -v ld64 >/dev/null; then PREBUILT=1; fi
+COMPILE_ONLY=${COMPILE_ONLY:-0}
+case "$COMPILE_ONLY" in
+	0|1) ;;
+	*) echo "build.sh: COMPILE_ONLY must be 0 or 1" >&2; exit 1 ;;
+esac
+if [ "$COMPILE_ONLY" = 1 ] && [ -n "$PREBUILT" ]; then
+	echo "build.sh: COMPILE_ONLY=1 requires a source build" >&2
+	exit 1
+fi
 if [ "${MUNCH_PASSCODE:-0}" = 1 ]; then
 	if ! is_munch || [ -n "$FLASHBOOT" ] || [ -n "$PREBUILT" ] ||
 	    [ ! -x "$DARWIN/rootfs/usr/libexec/keybagd" ] ||
@@ -1334,6 +1344,10 @@ if [ "${MUNCH_PASSCODE:-0}" = 1 ]; then
 			test -s "$passcode_jobs/$job.plist"
 		done
 	done
+fi
+if [ "$COMPILE_ONLY" = 1 ]; then
+	echo "build.sh: source build complete; skipping APFS image creation"
+	exit 0
 fi
 (set -o pipefail; python3 ../tools/apfs/mkapfs.py -z --plain fw -o root.apfs redwood=root | tail -1)
 [ -z "$CHECK" ] || ../tools/apfs/check-image.sh root.apfs redwood=root

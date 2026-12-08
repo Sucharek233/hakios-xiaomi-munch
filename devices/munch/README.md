@@ -55,7 +55,7 @@ over a driver that had taken one of the other two since: in the boot whose log r
 
 ## Running it
 
-The easy way is the [munch kit](kit/README.md) (1.2 is the latest). From this source:
+The easy way is the latest source-built [munch kit](kit/README.md). From this source:
 
 ```sh
 make munch_defconfig DEVICE=munch

@@ -14,12 +14,18 @@ Modelled on [xiongnemo/hakios-alioth](https://github.com/xiongnemo/hakios-alioth
 | `source/` | The repository at that commit: the scripts that assemble the package, and the source of everything above |
 | `assemble.bat`, `assemble.sh` | Make the package |
 
-## Publishing the kit
+## Building and publishing the kit
 
-The [kit workflow](../../../.github/workflows/kit.yml) packages the checked-in v1.2 prebuilts in
-`devices/munch/kit/prebuilt/` with the matching source commit recorded in `prebuilt/BUILD`. Run it manually to get an
-Actions artifact, or push the `kit-v1.2` tag to publish a GitHub Release. It packages the existing binaries; it does
-not rebuild the kernel or userland. A newer kit needs freshly built prebuilts and updated build metadata and checksums.
+The [kit workflow](../../../.github/workflows/kit.yml) builds the kernel and userland from the checked-out source,
+then packages them with the checked-in System Check and Mu-Silicium assets. It downloads the iOS 16.5 IPSW only to
+extract system files needed for linking and userland compilation; the IPSW and phone-specific firmware are not
+included. Run the workflow manually to get an Actions artifact, or push a new `kit-v*` tag to publish a GitHub
+Release; do not reuse the old `kit-v1.2` tag.
+The package's `source/` tree and `prebuilt/BUILD` metadata both identify the exact source commit used.
+
+The kit build uses `GL=1 REST=1 METAL=1 COMPILE_ONLY=1` for the Munch userland. `COMPILE_ONLY=1` builds the current
+programs and libraries without creating phone-ready APFS images. The standard kit does not enable a cellular boot
+profile: cellular requires local user firmware and matching build/payload flags during assembly.
 
 ## What you need
 
