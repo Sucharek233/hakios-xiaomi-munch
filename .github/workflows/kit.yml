@@ -54,7 +54,7 @@ jobs:
           git -C "$T/sdks-git" sparse-checkout set iPhoneOS16.5.sdk
           ln -s ../sdks-git/iPhoneOS16.5.sdk "$T/sdks/iPhoneOS16.5.sdk"
           echo "THEOS=$T" >> "$GITHUB_ENV"
-          echo "$T/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
+          echo "LDID=$T/toolchain/linux/iphone/bin/ldid" >> "$GITHUB_ENV"
           "$T/toolchain/linux/iphone/bin/clang" --version | head -1
       - name: Build the fresh kit
         run: |

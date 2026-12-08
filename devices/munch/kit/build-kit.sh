@@ -50,7 +50,12 @@ from urllib.parse import urlparse
 
 url = urlparse(sys.argv[1])
 host = url.hostname or ""
-if url.scheme != "https" or not (host == "apple.com" or host.endswith(".apple.com")):
+if url.scheme != "https" or not (
+    host == "apple.com"
+    or host.endswith(".apple.com")
+    or host == "cdn-apple.com"
+    or host.endswith(".cdn-apple.com")
+):
     sys.exit("build-kit: refusing an IPSW URL outside Apple's HTTPS domains")
 PY
 curl -fL --retry 5 --retry-delay 15 --retry-all-errors -o "$IPSW.part" "$url" ||
