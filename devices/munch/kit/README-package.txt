@@ -8,4 +8,6 @@ iOS 16.5 on the POCO F4 (munch), in RAM
 Logs: get-log.bat saves the phone's log into logs\ (while iOS runs, or after it returned to the loader;
 not after a reboot to Android). The Wi-Fi address and serial number are blanked out in it.
 
+If this package was assembled with CELLULAR=1, it includes the Munch SIM/signal boot arguments. The prebuilt userland lacks TELEPHONY=1, so this alone is not a complete working SIM/cellular setup. Mobile data, SMS and calls also need additional userland and boot options.
+
 This folder holds Apple's files (from the IPSW), your phone's firmware and your Wi-Fi password: keep it to yourself.

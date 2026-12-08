@@ -265,6 +265,10 @@ if [ "$GL" = 1 ] && [ -z "$INJECT_SET" ]; then
 fi
 if [ -n "$PREBUILT" ]; then
 	echo "build.sh: not compiling, using the programs in prebuilt/userland"
+	[ -s ../prebuilt/userland/hello ] || {
+		echo "build.sh: PREBUILT=1 requires ../prebuilt/userland/hello" >&2
+		exit 1
+	}
 	for f in ../prebuilt/userland/*; do
 		# keep a file that did not change (and its time stamp): system.apfs depends on stage0
 		cmp -s "$f" "obj/$(basename "$f")" || cp "$f" obj/
@@ -943,10 +947,14 @@ if [ -d $DARWIN/rootfs/usr/lib ]; then
 	done >> root/etc/var.skel
 	# Preference seeds from xiongnemo/hakios-alioth for Munch's volatile data volume.
 	if is_munch && [ -z "$FLASHBOOT" ]; then
-		cp -r var.munch-ram root/var.munch-ram
-		(cd root/var.munch-ram && find . -type f | sed 's|^\./||' | sort) | while read -r f; do
-			printf 'r\t644\t501\t501\t/private/var/%s\t/var.munch-ram/%s\n' "$f" "$f"
-		done >> root/etc/var.skel
+		if [ -d var.munch-ram ]; then
+			cp -r var.munch-ram root/var.munch-ram
+			(cd root/var.munch-ram && find . -type f | sed 's|^\./||' | sort) | while read -r f; do
+				printf 'r\t644\t501\t501\t/private/var/%s\t/var.munch-ram/%s\n' "$f" "$f"
+			done >> root/etc/var.skel
+		else
+			echo "build.sh: no var.munch-ram preference seeds; continuing without them"
+		fi
 	fi
 	# mobile's own temporary directory, $HOME/tmp, which Darwin's template does not have: an application of
 	# mobile's without a data container of its own keeps its temporary files there -- Sileo, registered from

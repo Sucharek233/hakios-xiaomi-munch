@@ -20,9 +20,23 @@ MIRROR=https://apt.procurs.us
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 OUT=$ROOT/jb
 mkdir -p "$OUT/debs"
+rm -f "$OUT/.complete"
 
-get() {                                                 # fetch into jb/, once
-	[ -s "$OUT/debs/$2" ] || curl -sL --fail -o "$OUT/debs/$2" "$1"
+get() {
+	local target="$OUT/debs/$2" partial="$OUT/debs/$2.part"
+	[ -s "$target" ] && return 0
+	rm -f "$partial"
+	if ! curl -fsSL --retry 5 --retry-delay 3 --retry-connrefused --retry-all-errors -o "$partial" "$1"; then
+		rm -f "$partial"
+		echo "mk-jb.sh: failed to download $2 from $1" >&2
+		return 1
+	fi
+	if [ ! -s "$partial" ]; then
+		rm -f "$partial"
+		echo "mk-jb.sh: downloaded an empty file for $2" >&2
+		return 1
+	fi
+	mv -f "$partial" "$target"
 }
 get "$MIRROR/bootstraps/$SUITE/bootstrap-iphoneos-arm64.tar.zst" bootstrap.tar.zst
 get "$MIRROR/pool/main/iphoneos-arm64-rootless/$SUITE/sileo/$SILEO" sileo.deb
@@ -237,3 +251,4 @@ rm -f "$OUT/root/var/jb/prep_bootstrap.sh"
 
 echo "mk-jb.sh: $OUT/root/var/jb ($(du -sh "$OUT/root/var/jb" | cut -f1), $(find "$OUT/root/var/jb" | wc -l) entries)"
 echo "          Sileo $(grep -m1 '^Version:' "$TMP/control/control" | cut -d' ' -f2), $(grep -c '^Package:' "$OUT/root/var/jb/Library/dpkg/status") packages in dpkg's database"
+touch "$OUT/.complete"

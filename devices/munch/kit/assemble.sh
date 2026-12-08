@@ -20,6 +20,7 @@
 #   JB=1 / JB=0        add Sileo (a rootless jailbreak prefix) to the system, or not (asked when run in a terminal)
 #   SYSTEM_CHECK=1/0   include the System Check app (default 1; asked when run in a terminal)
 #   SENSORS=1/0        include SLPI firmware and calibration for working sensors (default 1; asked in a terminal)
+#   CELLULAR=1/0       add Munch SIM/signal boot arguments (default 0; prebuilt userland lacks TELEPHONY=1)
 #   PERSIST_IMG=FILE   with SENSORS=1, take calibration from an offline dump of your persist partition
 #   SYSIMAGE_FROM=DIR  use an IPSW extraction already made (another tree's sysimage/)
 #   BT_AUDIO=0        leave out the stock Bluetooth audio plug-in
@@ -100,7 +101,7 @@ if [ -n "${FW_FROM:-}" ] && [ -d "$FW_FROM/fw-wifi" ]; then wifi_dir=$FW_FROM/fw
 question_number=0
 question_total=0
 if [ -t 0 ]; then
-	for option in BACKUP SENSORS SYSTEM_CHECK JB; do
+	for option in BACKUP SENSORS SYSTEM_CHECK JB CELLULAR; do
 		if [ -z "${!option:-}" ]; then
 			question_total=$((question_total + 1))
 		fi
@@ -141,6 +142,13 @@ if [ -z "${JB:-}" ] && [ -t 0 ]; then
 		"  whether to use it."
 	ask_yes_no JB 0 "  Include it? [y/N]"
 fi
+if [ -z "${CELLULAR:-}" ] && [ -t 0 ]; then
+	question "Cellular modem"
+	printf '%s\n' \
+		"  Add the Munch X55 SIM/signal boot arguments." \
+		"  The prebuilt userland lacks TELEPHONY=1; data, SMS and calls are also off."
+	ask_yes_no CELLULAR 0 "  Enable SIM and signal? [y/N]"
+fi
 
 if [ "$WIFI_SETUP" = preconfigured ] && { [ ! -f "$wifi_dir/network" ] || [ -n "${SSID:-}" ]; }; then
 	if [ -z "${SSID:-}" ] && [ -t 0 ]; then
@@ -161,9 +169,11 @@ fi
 SYSTEM_CHECK=${SYSTEM_CHECK:-1}
 SENSORS=${SENSORS:-1}
 BACKUP=${BACKUP:-0}
+CELLULAR=${CELLULAR:-0}
 case "$SYSTEM_CHECK" in 0|1) ;; *) die "SYSTEM_CHECK must be 0 or 1" ;; esac
 case "$SENSORS" in 0|1) ;; *) die "SENSORS must be 0 or 1" ;; esac
 case "$BACKUP" in 0|1) ;; *) die "BACKUP must be 0 or 1" ;; esac
+case "$CELLULAR" in 0|1) ;; *) die "CELLULAR must be 0 or 1" ;; esac
 export SENSORS
 
 wifi_status=settings
@@ -178,6 +188,7 @@ choice_row "Partition backup" "$BACKUP"
 choice_row "Sensors" "$SENSORS"
 choice_row "System Check" "$SYSTEM_CHECK"
 choice_row "Sileo" "${JB:-0}"
+choice_row "Cellular modem" "$CELLULAR"
 printf '  %-16s   %s\n' "Wi-Fi" "$wifi_status"
 
 # Ported from xiongnemo/hakios-alioth 89ed784 (devices/redmi-k40/kit/assemble.sh), MIT.
@@ -319,7 +330,7 @@ python3 "$ROOT/xnuloader/mkpayload.py" -o "$KIT/usb-payload.bin" loader.efi="$RO
 log "4/4 system image, root disk and payload with kit programs (packing 2.5 GB)"
 # Optional Sileo prefix. JB defaults to off and removes a prefix left by an earlier run.
 if [ "${JB:-0}" = 1 ]; then
-	[ -d "$ROOT/jb/root/var/jb" ] || (cd "$ROOT" && bash tools/mk-jb.sh) > "$KIT/jb.log" 2>&1 ||
+	[ -f "$ROOT/jb/.complete" ] || (cd "$ROOT" && bash tools/mk-jb.sh) > "$KIT/jb.log" 2>&1 ||
 		{ tail -15 "$KIT/jb.log"; die "the jailbreak prefix was not fetched (log: $KIT/jb.log)"; }
 	echo "Sileo: in (the prefix is copied to /var/jb at every boot)"
 else
@@ -383,6 +394,10 @@ U=$ROOT/userland
 mac=$(head -1 "$ROOT/fw-wifi/mac" | tr -d '\r ')
 # The loader adds hw=munch. The framebuffer follows the panel rate when fb_hz is absent.
 args="loader_return_after=86400 epoch=$(date +%s) fb_backlight=1 gpu_recover=1 munch_bt=4 mic=4 munch_charge=1 wifi_mac=$mac $panel_arg$profile sb_delay=8"
+if [ "$CELLULAR" = 1 ]; then
+	# Munch uses its X55 driver; CONFIG_MODEM is disabled in the Munch kernel config.
+	args="$args munch_modem=7 munch_modem_sim=1 baseband=1"
+fi
 sensors_status=off
 if [ "$SENSORS" = 1 ]; then
 	args="$args slpi=1"

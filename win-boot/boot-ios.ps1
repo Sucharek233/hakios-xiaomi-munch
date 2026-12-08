@@ -96,10 +96,11 @@ function Prepare-Payload([string]$Path) {
             $settings = [Text.Encoding]::ASCII.GetString($bytes, $offset + 24, $length).Trim([char]0)
             $arguments = $settings -split '\s+'
             $allowedKeys = @('sb_delay','cpus','bootcpu','cpufreq','touchscreen','gpu','adsp','sound',
-                'wifi','haptic','socinfo','thermal','battery_stop','pmic','battery','fb_hole',
+                'wifi','haptic','socinfo','thermal','battery_stop','pmic','battery','fb_hole','baseband',
                 'gpu_push_ms','munch_torch','panel','panel_level','wifi_mac','fb_backlight','fb_hz',
                 'gpu_recover','loader_return_after','cam','epoch','mic','slpi','hw','munch_charge','munch_bt','jb','touch_exit',
-                'panel_hz','fb_back','metal','fb_direct','touch_sync','fb_color','metal_apps','appgl_lazy','pb_store','munch_bt_audio')
+                'panel_hz','fb_back','metal','fb_direct','touch_sync','fb_color','metal_apps','appgl_lazy','pb_store','munch_bt_audio',
+                'munch_modem','munch_modem_sim')
             $keys = @($arguments | ForEach-Object { ($_ -split '=', 2)[0] })
             if ($Bluetooth) { $allowedKeys += 'munch_bt' }
             if (@($keys | Where-Object { $_ -notin $allowedKeys }).Count -or

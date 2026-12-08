@@ -71,6 +71,7 @@ log "Munch userland and Mesa"
 	> "$OUT.userland.log" 2>&1 ||
 	{ tail -40 "$OUT.userland.log"; die "the userland did not build (log: $OUT.userland.log)"; }
 U=userland/obj
+[ -s userland/hello ] || die "the userland build has no hello"
 for f in ipainstall IPAInstaller libhakios.ui.dylib libhakios.pb.dylib libhakios.search.dylib \
 	libhakios.np.dylib libhakios.air.dylib libhakios.metal.dylib libhakios.alioth-app.dylib \
 	libhakios.appgl.dylib libhakios.appgl-inject.dylib libhakios.media.dylib; do
@@ -86,6 +87,7 @@ cp -p "$K" "$D/prebuilt/kernel-munch.bin"
 printf '%s\n' "$KVER" > "$D/prebuilt/kernel-munch.ver"
 find "$U" -maxdepth 1 -type f ! -name '*.o' ! -name '*.h' ! -name '*.new' \
 	-exec cp -p {} "$D/prebuilt/userland/" \;
+cp -p userland/hello "$D/prebuilt/userland/hello"
 git archive HEAD | tar -xf - -C "$D/source"
 cp devices/munch/kit/assemble.sh devices/munch/kit/assemble.bat devices/munch/kit/README.md "$D/"
 chmod 755 "$D/assemble.sh"

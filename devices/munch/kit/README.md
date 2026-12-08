@@ -24,8 +24,11 @@ Release; do not reuse the old `kit-v1.2` tag.
 The package's `source/` tree and `prebuilt/BUILD` metadata both identify the exact source commit used.
 
 The kit build uses `GL=1 REST=1 METAL=1 COMPILE_ONLY=1` for the Munch userland. `COMPILE_ONLY=1` builds the current
-programs and libraries without creating phone-ready APFS images. The standard kit does not enable a cellular boot
-profile: cellular requires local user firmware and matching build/payload flags during assembly.
+programs and libraries without creating phone-ready APFS images. Cellular is off by default. `CELLULAR=1` adds the
+Munch SIM/signal boot arguments (`munch_modem=7 munch_modem_sim=1 baseband=1`). The kit's prebuilt userland does
+not include `TELEPHONY=1`, so these arguments alone do not make a complete working SIM/signal image. See
+`devices/munch/README.md` for the source-build requirements; mobile data, SMS and calls need additional userland
+and boot options.
 
 ## What you need
 
@@ -53,8 +56,8 @@ number blanked out. The five-finger hold that ended a test run is off (`touch_ex
 
 The panel runs at 120 Hz; `PANEL_HZ=60` before `assemble.sh` selects 60 Hz.
 
-System Check and sensors default to on. Backup, Sileo and a new saved Wi-Fi network are optional.
-Preset choices with `BACKUP=1/0`, `SENSORS=1/0`, `SYSTEM_CHECK=1/0`, `JB=1/0` and `SSID=...` with
+System Check and sensors default to on. Backup, Sileo, cellular and a new saved Wi-Fi network are optional.
+Preset choices with `BACKUP=1/0`, `SENSORS=1/0`, `SYSTEM_CHECK=1/0`, `JB=1/0`, `CELLULAR=1/0` and `SSID=...` with
 `PSK=...`. By default, assembly reuses a saved network or asks for one and sets `wifi_file=1`.
 An empty name at the prompt or `WIFI_SETUP=settings` omits the saved network and sets `wifi_file=0`.
 Choose a network in Settings > Wi-Fi. Settings selections last for the RAM boot.
@@ -101,5 +104,6 @@ calibration. On a Windows drive under WSL, restrict access to your account with 
   kernel stops early on another version, say which one in an issue.
 - A boot that resets back to Android in its first seconds has not been seen since kit 1.2 (the likely cause, in the camera's SMMU code, is
   fixed). If it happens, say so in an issue with what you were doing.
-- The modem is not started by the kit: no calls, SMS or mobile data.
+- Cellular is off by default. `CELLULAR=1` adds the Munch SIM/signal boot arguments, but the prebuilt userland
+  lacks `TELEPHONY=1`; mobile data, SMS and calls also need additional userland and boot options.
 - iOS runs from RAM: settings and data are gone after a reboot.

@@ -50,6 +50,7 @@ __pycache__/
 !/xnuloader/build.sh
 !/xnuloader/efi.h
 !/xnuloader/filemap.h
+!/xnuloader/passcode_rng.h
 !/xnuloader/im4p.py
 !/xnuloader/mkidentity.sh
 !/xnuloader/loader.c

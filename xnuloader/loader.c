@@ -2272,7 +2272,7 @@ block_poll(void)
 	uint64_t ask = (uint64_t)(uintptr_t)&block_shared.ask;
 	uint32_t request, part, op;
 	uint64_t lba, count, bytes, started;
-	efi_status s = 0x8000000000000002ULL;     /* EFI_INVALID_PARAMETER: a request out of bounds */
+	efi_status s = EFI_INVALID_PARAMETER;     /* a request out of bounds */
 
 	/* the kernel writes the request into memory past this core's cache: look at memory */
 	flush_dcache(ask, ask + sizeof(block_shared.ask));
@@ -3850,9 +3850,9 @@ run_kernel(int have_checkpoint, uint64_t checkpoint, int from_usb)
 	uint8_t seed[64];
 
 	if (passcode_requested) {
-		efi_status entropy = passcode_rng_seed(BS, seed);
+		efi_status entropy = passcode_rng_seed(BS, seed, sizeof(seed));
 		if (EFI_ERROR(entropy)) {
-			print("passcode: EFI raw RNG unavailable or failed (%x)\n", (uint64_t)entropy);
+			print("passcode: EFI RNG unavailable or failed (%x)\n", (uint64_t)entropy);
 			return 0;
 		}
 	} else {
