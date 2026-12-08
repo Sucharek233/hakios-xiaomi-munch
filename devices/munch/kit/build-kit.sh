@@ -98,7 +98,7 @@ kernel version: $KVER
 userland: HAKIOS_DEVICE=munch GL=1 REST=1 METAL=1 COMPILE_ONLY=1
 EOF
 (cd "$D/prebuilt" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-(cd "$D" && sha256sum --check --quiet prebuilt/SHA256SUMS)
+(cd "$D/prebuilt" && sha256sum --check --quiet SHA256SUMS)
 if find "$D/prebuilt" -type f | grep -E -i '\.(ipsw|apfs|dmg|mbn|mdt|tlv|img|fw)$'; then
 	die "a firmware or Apple image file was staged in the kit"
 fi

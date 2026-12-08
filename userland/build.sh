@@ -911,6 +911,10 @@ if [ -d $DARWIN/rootfs/usr/lib ]; then
 		echo "build.sh: inject.conf is $inject_bytes bytes; kern.exec_inject takes 4095 at most" >&2
 		exit 1
 	fi
+	if [ "$COMPILE_ONLY" = 1 ]; then
+		echo "build.sh: source build complete; skipping APFS image creation"
+		exit 0
+	fi
 	cp $DARWIN/var.skel root/etc/var.skel              # the directories init creates in /private/var
 	# time zones: the template's links go in a circle until the time zone daemon has run (/usr/share/zoneinfo
 	# points back into /var); point them at the data that ships with the system, and use this machine's zone
@@ -1344,10 +1348,6 @@ if [ "${MUNCH_PASSCODE:-0}" = 1 ]; then
 			test -s "$passcode_jobs/$job.plist"
 		done
 	done
-fi
-if [ "$COMPILE_ONLY" = 1 ]; then
-	echo "build.sh: source build complete; skipping APFS image creation"
-	exit 0
 fi
 (set -o pipefail; python3 ../tools/apfs/mkapfs.py -z --plain fw -o root.apfs redwood=root | tail -1)
 [ -z "$CHECK" ] || ../tools/apfs/check-image.sh root.apfs redwood=root
