@@ -1,0 +1,80 @@
+name: kit
+on:
+  workflow_dispatch:
+  push:
+    tags: ['kit-v*']
+permissions:
+  contents: write
+jobs:
+  kit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Package the v1.2 kit
+        run: |
+          set -euo pipefail
+          prebuilt=devices/munch/kit/prebuilt
+          test -s "$prebuilt/BUILD"
+          test -s "$prebuilt/SHA256SUMS"
+          (cd devices/munch/kit && sha256sum --check --quiet prebuilt/SHA256SUMS)
+
+          version=$(sed -n '1s/^munch kit \([^,]*\),.*/\1/p' "$prebuilt/BUILD")
+          source_commit=$(awk '$1 == "source:" { print $NF }' "$prebuilt/BUILD")
+          [[ "$version" == 1.2 ]]
+          [[ "$source_commit" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "$source_commit^{commit}"
+          if [[ "$GITHUB_REF" == refs/tags/kit-v* ]]; then
+            [[ "${GITHUB_REF_NAME#kit-v}" == "$version" ]] || {
+              echo "This prebuilt is kit $version; refusing to publish it under $GITHUB_REF_NAME" >&2
+              exit 1
+            }
+          fi
+
+          name=munch-kit-$version
+          kit_dir="$RUNNER_TEMP/$name"
+          mkdir -p "$kit_dir/prebuilt" "$kit_dir/source"
+          cp -a "$prebuilt/." "$kit_dir/prebuilt/"
+          # Restore POSIX execute bits lost when these assets were copied from Windows.
+          find "$kit_dir/prebuilt/userland" -maxdepth 1 -type f ! -name '*.h' -exec chmod 755 {} +
+          chmod 755 "$kit_dir/prebuilt/apps/SystemCheck.app/SystemCheck"
+          # Use the exact source revision recorded with these prebuilts, not the current branch.
+          git archive --format=tar "$source_commit" | tar -xf - -C "$kit_dir/source"
+          cp "$kit_dir/source/devices/munch/kit/assemble.sh" "$kit_dir/assemble.sh"
+          cp "$kit_dir/source/devices/munch/kit/assemble.bat" "$kit_dir/assemble.bat"
+          cp "$kit_dir/source/devices/munch/kit/README.md" "$kit_dir/README.md"
+          chmod 755 "$kit_dir/assemble.sh"
+          test -x "$kit_dir/prebuilt/userland/init"
+          test -x "$kit_dir/prebuilt/apps/SystemCheck.app/SystemCheck"
+          (cd "$kit_dir" && sha256sum --check --quiet prebuilt/SHA256SUMS)
+          echo "Prebuilt checksums verified."
+          python3 - "$RUNNER_TEMP" "$name" <<'PY'
+          import os
+          import sys
+          import zipfile
+
+          out, name = sys.argv[1:]
+          with zipfile.ZipFile(os.path.join(out, name + ".zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+              for top, dirs, files in os.walk(os.path.join(out, name)):
+                  dirs.sort()
+                  for filename in sorted(files):
+                      path = os.path.join(top, filename)
+                      archive.write(path, os.path.relpath(path, out))
+          PY
+          echo "KIT_VERSION=$version" >> "$GITHUB_ENV"
+          echo "KIT_NAME=$name" >> "$GITHUB_ENV"
+          echo "KIT_ZIP=$RUNNER_TEMP/$name.zip" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.KIT_NAME }}
+          path: ${{ env.KIT_ZIP }}
+          if-no-files-found: error
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/kit-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$KIT_ZIP" \
+            --title "munch kit $KIT_VERSION" \
+            --notes "Prebuilt POCO F4 (munch) kit. The source/ tree is pinned to the revision recorded in prebuilt/BUILD."

@@ -5,6 +5,8 @@
 !/hakios-metal/
 !/.gitignore
 !/.gitattributes
+!/.github/
+!/.github/workflows/
 !/VERSION
 !/README.md
 !/CONTRIBUTING.md

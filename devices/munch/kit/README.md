@@ -14,6 +14,13 @@ Modelled on [xiongnemo/hakios-alioth](https://github.com/xiongnemo/hakios-alioth
 | `source/` | The repository at that commit: the scripts that assemble the package, and the source of everything above |
 | `assemble.bat`, `assemble.sh` | Make the package |
 
+## Publishing the kit
+
+The [kit workflow](../../../.github/workflows/kit.yml) packages the checked-in v1.2 prebuilts in
+`devices/munch/kit/prebuilt/` with the matching source commit recorded in `prebuilt/BUILD`. Run it manually to get an
+Actions artifact, or push the `kit-v1.2` tag to publish a GitHub Release. It packages the existing binaries; it does
+not rebuild the kernel or userland. A newer kit needs freshly built prebuilts and updated build metadata and checksums.
+
 ## What you need
 
 - A POCO F4 (`munch`) with its bootloader unlocked, USB debugging on, and **root** in Android (Magisk, KernelSU): the
