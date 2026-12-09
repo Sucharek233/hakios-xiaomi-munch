@@ -190,7 +190,8 @@ fi
 if [ -z "$INJECT_SET" ] && [ -z "$FLASHBOOT" ]; then
 	INJECT="$INJECT
 /redwood/lib/libhakios.pb.dylib PosterBoard
-/redwood/lib/libhakios.search.dylib searchd"
+/redwood/lib/libhakios.search.dylib searchd
+/redwood/lib/libhakios.lsd.dylib lsd"
 fi
 # Ported from xiongnemo/hakios-alioth 687ed2d, 309861a and 803ca79 overlays/userland/build.sh.
 if is_munch && [ -z "$FLASHBOOT" ] && [ -z "$PREBUILT" ] && [ -d "$DARWIN/rootfs/usr/lib" ]; then
@@ -418,7 +419,8 @@ if [ "${MUNCH_COMMCENTER:-0}" = 1 ]; then
 	$DYN -target arm64-apple-ios16.5 -Wall -Wextra -Werror -dynamiclib -fobjc-arc \
 	    -I../xnu/files/bsd -framework CoreFoundation -framework Foundation -framework CoreTelephony -framework IOKit \
 	    -install_name /redwood/lib/libhakios.munch-commcenter.dylib \
-	    src/munch_commcenter_boot.c src/munch_commcenter_state.m src/munch_commcenter_dsds.c -lMobileGestalt \
+	    src/munch_commcenter_boot.c src/munch_commcenter_state.m src/munch_commcenter_dsds.c src/munch_commcenter_trace.m \
+	    -lMobileGestalt \
 	    -o root/lib/libhakios.munch-commcenter.dylib
 	printf '1\n' > root/etc/munch-commcenter
 fi
@@ -642,6 +644,10 @@ if [ -d $DARWIN/rootfs/usr/lib ]; then
 			# The Spotlight init hook releases its receiver on failure, so build it without ARC.
 			$DYN -dynamiclib -framework Foundation -install_name /redwood/lib/libhakios.search.dylib \
 				-o obj/libhakios.search.dylib src/inject_search.m
+			# Ported from xiongnemo/hakios-alioth b651072: identifiers for vendor -- the clipboard of every app --
+			# no longer wait for ever on mobileactivationd's activation record (src/inject_lsd.m; lsd_hrn=0: as before)
+			$DYN -dynamiclib -framework Foundation -install_name /redwood/lib/libhakios.lsd.dylib \
+				-o obj/libhakios.lsd.dylib src/inject_lsd.m
 		fi
 		# ... and Bluetooth inside bluetoothd and BlueTool (src/munch_bluetooth.c)
 		$DYN -fblocks -dynamiclib -install_name /redwood/lib/libhakios.bt.dylib -framework CoreFoundation -framework IOKit \
@@ -845,7 +851,7 @@ if [ -d $DARWIN/rootfs/usr/lib ]; then
 	[ -f obj/libhakios.notify.dylib ] && cp obj/libhakios.notify.dylib root/lib/
 	[ -f obj/libhakios.at.dylib ] && cp obj/libhakios.at.dylib root/lib/
 	if [ -z "$FLASHBOOT" ]; then
-		for dylib in libhakios.pb.dylib libhakios.search.dylib; do
+		for dylib in libhakios.pb.dylib libhakios.search.dylib libhakios.lsd.dylib; do
 			if [ -f obj/$dylib ]; then cp obj/$dylib root/lib/; fi
 		done
 	fi
@@ -1483,6 +1489,17 @@ if [ -f $DARWIN/system.manifest ] && [ -f $CACHE/dyld_shared_cache_arm64 ] &&
 		mkdir -p "sysroot/$bb_path" "$bb_preboot"
 		cp -R "$mav17_source/." "sysroot/$bb_path/"
 		linkcopy "sysroot/$bb_path/." "$bb_preboot/"
+	fi
+	# CommCenter finds a SIM's carrier bundle by an MCC-MNC link beside the bundles (as alioth's 46015 -> CMCC_cn).
+	# The 20F66 image has none for Indonesia, so the APN came up empty or from the modem: link Telkomsel (510-10) to its
+	# own bundle, and XL (510-11), which has no bundle, to the same one for its "internet" APN.
+	if [ "${MUNCH_COMMCENTER:-0}" = 1 ] && is_munch; then
+		cb="sysroot/System/Library/Carrier Bundles/iPhone"
+		for link in 51010:Telkomsel_id.bundle; do
+			if [ -d "$cb/${link#*:}" ] && [ ! -e "$cb/${link%%:*}" ]; then
+				ln -s "${link#*:}" "$cb/${link%%:*}"
+			fi
+		done
 	fi
 	if [ "${#STAGED_JOBS[@]}" -ne 0 ]; then
 		mkdir -p "sysroot/${callservicesd%/*}"
