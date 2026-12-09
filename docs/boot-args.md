@@ -2,7 +2,7 @@
 
 Made by `tools/boot-args.py --markdown`; CI fails if it is out of date with the source (`tools/boot-args.py --check`).
 
-Every argument that the kernel, the loader or user space of this port reads, and which file reads it. **838 arguments**: 643 read by the kernel, 36 by the loader, 224 by user space (one is read in more than one place).
+Every argument that the kernel, the loader or user space of this port reads, and which file reads it. **857 arguments**: 658 read by the kernel, 41 by the loader, 226 by user space (one is read in more than one place).
 
 This is a catalogue of what exists and who reads it, not a manual. What an argument means is in the head of the file that reads it. The stable switches have a symbol in the configuration (`tools/hakios-config.py help SYMBOL`, `docs/configs.md`); the rest are the knobs of bring-up (a driver's steps, pauses, traces, test modes) and can change with the driver. Any of them can be given in a configuration with `CONFIG_BOOTARGS="name=value ..."`, which checks that each name is in this list. What the arguments of the two Metal paths do: [Metal on the Adreno](reference/metal.md#boot-arguments).
 
@@ -21,6 +21,9 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `corenfc_ndef` | 1 enables Core NFC NDEF reader sessions. Requires nfc=2. Default 0. |
 | `disp_census` | 1 logs frame delivery while the panel sleeps and measures panel wake time. Default 0. |
 | `disp_off_ar` | 1 pauses display autorefresh while the panel sleeps. Default 0. |
+| `dsu_boot` | 1 loads a plaintext DSU system into RAM for an explicit one-shot boot. Default 0. |
+| `dsu_data` | 1 keeps /private/var on DSU HFS+, 2 uses the DSU archive. Requires a verified live DSU map and write plan. Default 0. |
+| `dsu_newfs` | 1 permits first-time formatting of a newly claimed DSU HFS+ data area. Default 0. |
 | `dt_buttons` | 0 suppresses the loader's buttons and multi-touch nodes on Munch. Default 1. |
 | `fpd_hfs` | 0 disables File Provider eligibility for the Munch RAM or HFS+ data volume. Default 1. |
 | `gov_idle_pct` | Set the CPU load threshold for governor idle waits to 10–90%. Omit to keep the built-in threshold. |
@@ -57,6 +60,7 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `usb_idle_ms` | Poll USB every 5–200 ms while detached. Omit to keep the normal interval. |
 | `usb_live` | 1 publishes USB volumes as separate Files locations. Build with LIVEFS=1. Default 0. |
 | `usbmsc_quiet` | 1 delays commands after attach and reduces health-check traffic. Default 0. |
+| `var_hfs_new` | 1 permits DSU HFS+ formatting when the first block is empty. The loader injects 2 on a fresh claim. Default 0. |
 | `wifi_leave_quiet` | 1 suppresses link-down when a Wi-Fi leave finds no active link. Default 0. |
 | `wifi_ps_dark` | 1 enables station power saving while the panel is blanked. Default 0. |
 
@@ -381,7 +385,7 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `soc_pas_mpss` | K | `hakios.mpss.c` | `CONFIG_SOC_PAS_MPSS` |  |
 | `soc_smem` | K | `hakios.mpss.c`, `hakios.socinfo.c` | `CONFIG_SOC_SMEM` |  |
 
-## Audio and battery (58)
+## Audio and battery (60)
 
 | Argument | Layer | Read by | Configuration | Set by |
 |---|---|---|---|---|
@@ -443,6 +447,8 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `sound_step_pause_ms` | K | `hakios.sound.c` | `CONFIG_SOUND_STEP_PAUSE_MS` |  |
 | `speaker_probe` | K | `hakios.munch_speaker.c`, `hakios.speaker.c` | `CONFIG_SPEAKER_PROBE` |  |
 | `virtio_sound` | K | `hakios.virtio_sound.c` | `CONFIG_VIRTIO_SOUND` |  |
+| `voice_audio` | K | `hakios.munch_x55.c`, `hakios.sound.c` | `CONFIG_VOICE_AUDIO` |  |
+| `voice_mic` | K | `hakios.sound.c` | `CONFIG_VOICE_MIC` |  |
 
 ## Cameras (14)
 
@@ -522,7 +528,7 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `slpi_step` | K | `hakios.munch_slpi.c` | `CONFIG_SLPI_STEP` |  |
 | `slpi_wait` | K | `hakios.munch_slpi.c` | `CONFIG_SLPI_WAIT` |  |
 
-## Storage and APFS (43)
+## Storage and APFS (44)
 
 | Argument | Layer | Read by | Configuration | Set by |
 |---|---|---|---|---|
@@ -555,6 +561,7 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `apfs_write_byte` | K | `hakios.apfs_check.c` | `CONFIG_APFS_WRITE_BYTE` |  |
 | `apfs_write_len` | K | `hakios.apfs_check.c` | `CONFIG_APFS_WRITE_LEN` |  |
 | `apfs_write_path` | K | `hakios.apfs_check.c` | `CONFIG_APFS_WRITE_PATH` |  |
+| `dsu_data` | KLU | `(patch)`, `hakios.ufs.c`, `init.c`, `ipainstall.m`, `loader.c` | `CONFIG_DSU_DATA` |  |
 | `ufs_bench` | K | `hakios.ufs.c` | `CONFIG_UFS_BENCH` |  |
 | `ufs_check` | K | `hakios.ufs.c` | `CONFIG_UFS_CHECK` |  |
 | `ufs_native` | KLU | `hakios.ufs.c`, `init.c`, `loader.c` | `CONFIG_UFS_NATIVE` |  |
@@ -570,7 +577,7 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `var_save_ms` | K | `hakios.ufs.c` | `CONFIG_VAR_SAVE_MS` |  |
 | `virtio_blk` | K | `hakios.virtio_blk.c` | `CONFIG_VIRTIO_BLK` |  |
 
-## USB (24)
+## USB (25)
 
 | Argument | Layer | Read by | Configuration | Set by |
 |---|---|---|---|---|
@@ -593,6 +600,7 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `usb_idle_ms` | K | `hakios.usb.c` | `CONFIG_USB_IDLE_MS` |  |
 | `usb_live` | KU | `hakios.usbmsc.c`, `inject_uvfs.m`, `usbmount.c` | `CONFIG_USB_LIVE` |  |
 | `usb_name` | K | `hakios.usb.c` | `CONFIG_USB_NAME` |  |
+| `usb_pd` | K | `hakios.otg.c` | `CONFIG_USB_PD` |  |
 | `usbfree` | K | `hakios.usb.c` |  | the munch loader (UEFI USB stopped for this run) |
 | `usbmsc` | KLU | `hakios.fs.c`, `hakios.usbmsc.c`, `loader.c`, `usbmount.c` | `CONFIG_USBMSC` |  |
 | `usbmsc_quiet` | K | `hakios.usbmsc.c` | `CONFIG_USBMSC_QUIET` |  |
@@ -703,7 +711,7 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `ustacks_threads` | K | `user_exception_trace.c` | `CONFIG_USTACKS_THREADS` |  |
 | `ustacks_tname` | K | `user_exception_trace.c` | `CONFIG_USTACKS_TNAME` |  |
 
-## Loader (11)
+## Loader (15)
 
 | Argument | Layer | Read by | Configuration | Set by |
 |---|---|---|---|---|
@@ -711,15 +719,19 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `blk_wfe` | L | `loader.c` | `CONFIG_BLK_WFE` |  |
 | `cpumask` | L | `loader.c` | `CONFIG_CPUMASK` |  |
 | `cpus` | L | `loader.c` | `CONFIG_CPUS` |  |
+| `dsu_boot` | L | `loader.c` | `CONFIG_DSU_BOOT` |  |
+| `dsu_newfs` | L | `loader.c` | `CONFIG_DSU_NEWFS` |  |
 | `dt_buttons` | LU | `inject_prefs.c`, `loader.c` | `CONFIG_DT_BUTTONS` |  |
 | `gamut` | L | `loader.c` | `CONFIG_GAMUT` |  |
+| `munch_bb_dt` | L | `loader.c` | `CONFIG_MUNCH_BB_DT` |  |
 | `munch_modem_impl` | KLU | `hakios.munch_modem.c`, `loader.c`, `munch_commcenter_sms.m`, `munch_voice.m`, `munch_voice_phone.m` | `CONFIG_MUNCH_MODEM_IMPL` |  |
 | `munch_torch` | KL | `hakios.munch_torch.c`, `loader.c` | `CONFIG_MUNCH_TORCH` |  |
 | `serial` | L | `loader.c` | `CONFIG_SERIAL` |  |
 | `ufs` | LU | `init.c`, `loader.c` | `CONFIG_UFS` |  |
 | `ufs_probe` | LU | `init.c`, `loader.c` | `CONFIG_UFS_PROBE` |  |
+| `var_hfs_new` | LU | `init.c`, `loader.c` | `CONFIG_VAR_HFS_NEW` |  |
 
-## User space (259)
+## User space (270)
 
 | Argument | Layer | Read by | Configuration | Set by |
 |---|---|---|---|---|
@@ -847,6 +859,7 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `motion_hook` | U | `inject_motion.c` | `CONFIG_MOTION_HOOK` |  |
 | `mrui_metal` | U | `inject_alioth_metal.c`, `inject_ui.c` | `CONFIG_MRUI_METAL` |  |
 | `mrui_nobackdrop` | U | `inject_ui.c` | `CONFIG_MRUI_NOBACKDROP` |  |
+| `munch_abm_nv_guard` | K | `hakios.munch_baseband.cpp` | `CONFIG_MUNCH_ABM_NV_GUARD` |  |
 | `munch_alt_ims` | K | `hakios.munch_baseband.cpp` | `CONFIG_MUNCH_ALT_IMS` |  |
 | `munch_alt_rtpok` | K | `hakios.munch_baseband.cpp` | `CONFIG_MUNCH_ALT_RTPOK` |  |
 | `munch_alt_vops` | K | `hakios.munch_baseband.cpp` | `CONFIG_MUNCH_ALT_VOPS` |  |
@@ -978,6 +991,16 @@ Layers: **K** the kernel, **L** the loader, **U** user space (through `sysctl ke
 | `tu_debug` | U | `HakiosMetalCA.m` | `CONFIG_TU_DEBUG` |  |
 | `ui_lite` | U | `inject_sb.c` | `CONFIG_UI_LITE` |  |
 | `usb_trust_retry` | U | `usbmux.c` | `CONFIG_USB_TRUST_RETRY` |  |
+| `voice_below` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_BELOW` |  |
+| `voice_codec_diag` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_CODEC_DIAG` |  |
+| `voice_cvp` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_CVP` |  |
+| `voice_qrtr_fwd` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_QRTR_FWD` |  |
+| `voice_route` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_ROUTE` |  |
+| `voice_route_ios` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_ROUTE_IOS` |  |
+| `voice_sat` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_SAT` |  |
+| `voice_servreg_fwd` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_SERVREG_FWD` |  |
+| `voice_volume` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_VOLUME` |  |
+| `voice_vsid` | K | `hakios.munch_x55.c` | `CONFIG_VOICE_VSID` |  |
 | `wallpaper_cache` | U | `inject_sb.c` | `CONFIG_WALLPAPER_CACHE` |  |
 | `wallpaper_freeze` | U | `inject_sb.c` | `CONFIG_WALLPAPER_FREEZE` |  |
 | `wds_apn_local` | K | `hakios.munch_baseband.cpp` | `CONFIG_WDS_APN_LOCAL` |  |

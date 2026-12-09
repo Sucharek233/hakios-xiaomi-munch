@@ -163,6 +163,9 @@ disp_census	k
 disp_off_ar	k
 display_probe	k
 dl_max	u
+dsu_boot	l
+dsu_data	klu
+dsu_newfs	l
 dt_buttons	lu
 epoch	k
 exec_env	k
@@ -456,9 +459,11 @@ modem_wda_off	k
 motion_hook	u
 mrui_metal	u
 mrui_nobackdrop	u
+munch_abm_nv_guard	k
 munch_alt_ims	k
 munch_alt_rtpok	k
 munch_alt_vops	k
+munch_bb_dt	l
 munch_bt	k
 munch_bt_audio	u
 munch_bt_rfr	k
@@ -756,6 +761,7 @@ usb_hsphy	k
 usb_idle_ms	k
 usb_live	ku
 usb_name	k
+usb_pd	k
 usb_trust_retry	u
 usbfree	k
 usbmsc	klu
@@ -768,6 +774,7 @@ ustacks_ms	k
 ustacks_threads	k
 ustacks_tname	k
 var_hfs	klu
+var_hfs_new	lu
 var_save_ms	k
 var_store	klu
 vblur	u
@@ -775,6 +782,18 @@ virtio_blk	k
 virtio_input	k
 virtio_net	k
 virtio_sound	k
+voice_audio	k
+voice_below	k
+voice_codec_diag	k
+voice_cvp	k
+voice_mic	k
+voice_qrtr_fwd	k
+voice_route	k
+voice_route_ios	k
+voice_sat	k
+voice_servreg_fwd	k
+voice_volume	k
+voice_vsid	k
 wallpaper_cache	u
 wallpaper_freeze	u
 wds_apn_local	k

@@ -155,6 +155,9 @@ DISP_CENSUS	arg	disp_census	GPU and display	k	munch_dsi.c	1 logs frame delivery 
 DISP_OFF_AR	arg	disp_off_ar	GPU and display	k	munch_dsi.c	1 pauses display autorefresh while the panel sleeps. Default 0.
 DISPLAY_PROBE	arg	display_probe	GPU and display	k	hakios.adreno.c	before any step: read what the firmware left the display controller doing (display_probe() below; two clocks are turned on, nothing else written)
 DL_MAX	arg	dl_max	User space	u	inject_sb.c	
+DSU_BOOT	arg	dsu_boot	Loader	l	loader.c	1 loads a plaintext DSU system into RAM for an explicit one-shot boot. Default 0.
+DSU_DATA	arg	dsu_data	Storage and APFS	klu	(patch),hakios.ufs.c,init.c,ipainstall.m,loader.c	1 keeps /private/var on DSU HFS+, 2 uses the DSU archive. Requires a verified live DSU map and write plan. Default 0.
+DSU_NEWFS	arg	dsu_newfs	Loader	l	loader.c	1 permits first-time formatting of a newly claimed DSU HFS+ data area. Default 0.
 DT_BUTTONS	arg	dt_buttons	Loader	lu	inject_prefs.c,loader.c	0 suppresses the loader's buttons and multi-touch nodes on Munch. Default 1.
 EXEC_ENV	arg	exec_env	CPU, memory and boot	k	(patch)	
 FB_BACK	arg	fb_back	GPU and display	kl	MiniIOMobileFramebuffer.cpp,loader.c	put this early in the payload command line
@@ -438,9 +441,11 @@ MODEM_WDA_OFF	arg	modem_wda_off	Cellular	k	hakios.mpss.c
 MOTION_HOOK	arg	motion_hook	User space	u	inject_motion.c	CoreMotion left as it is (to tell what is ours from what is not)
 MRUI_METAL	arg	mrui_metal	User space	u	inject_alioth_metal.c,inject_ui.c	Enable the experimental MediaRemoteUI Metal path (default off)
 MRUI_NOBACKDROP	arg	mrui_nobackdrop	User space	u	inject_ui.c	Show Now Playing without the Metal cover backdrop (Munch RAM default)
+MUNCH_ABM_NV_GUARD	arg	munch_abm_nv_guard	User space	k	hakios.munch_baseband.cpp	Block explicit QMI profile and nonvolatile management requests on impl2
 MUNCH_ALT_IMS	arg	munch_alt_ims	User space	k	hakios.munch_baseband.cpp	
 MUNCH_ALT_RTPOK	arg	munch_alt_rtpok	User space	k	hakios.munch_baseband.cpp	
 MUNCH_ALT_VOPS	arg	munch_alt_vops	User space	k	hakios.munch_baseband.cpp	
+MUNCH_BB_DT	arg	munch_bb_dt	Loader	l	loader.c	Also publish the impl2 Mav17 baseband node under arm-io
 MUNCH_BT	arg	munch_bt	User space	k	hakios.munch_bt.c	
 MUNCH_BT_AUDIO	arg	munch_bt_audio	User space	u	init.c	Exposes the staged Bluetooth HAL to CoreAudio on RAM boots
 MUNCH_BT_RFR	arg	munch_bt_rfr	User space	k	hakios.munch_bt.c	Enables UART RX flow control for the iOS bridge
@@ -725,6 +730,7 @@ USB_HSPHY	arg	usb_hsphy	USB	k	hakios.usbhost.c	1 reads USB HS PHY tuning. 2 also
 USB_IDLE_MS	arg	usb_idle_ms	USB	k	hakios.usb.c	Poll USB every 5–200 ms while detached. Omit to keep the normal interval.
 USB_LIVE	arg	usb_live	USB	ku	hakios.usbmsc.c,inject_uvfs.m,usbmount.c	1 publishes USB volumes as separate Files locations. Build with LIVEFS=1. Default 0.
 USB_NAME	arg	usb_name	USB	k	hakios.usb.c	CDC product string, with underscores standing for spaces
+USB_PD	arg	usb_pd	USB	k	hakios.otg.c	Set to 1 for fixed 5 V and USB host data role with a powered hub (usb=2/3, usbfree=1)
 USB_TRUST_RETRY	arg	usb_trust_retry	User space	u	usbmux.c	
 USBMSC	arg	usbmsc	USB	klu	hakios.fs.c,hakios.usbmsc.c,loader.c,usbmount.c	
 USBMSC_QUIET	arg	usbmsc_quiet	USB	k	hakios.usbmsc.c	1 delays commands after attach and reduces health-check traffic. Default 0.
@@ -736,11 +742,24 @@ USTACKS_MS	arg	ustacks_ms	Debugging	k	user_exception_trace.c
 USTACKS_THREADS	arg	ustacks_threads	Debugging	k	user_exception_trace.c	
 USTACKS_TNAME	arg	ustacks_tname	Debugging	k	user_exception_trace.c	
 VAR_HFS	arg	var_hfs	USB	klu	hakios.munch_x55.c,hakios.otg.c,init.c,inject_ui.c,loader.c,usbmount.c	
+VAR_HFS_NEW	arg	var_hfs_new	Loader	lu	init.c,loader.c	1 permits DSU HFS+ formatting when the first block is empty. The loader injects 2 on a fresh claim. Default 0.
 VAR_SAVE_MS	arg	var_save_ms	Storage and APFS	k	hakios.ufs.c	
 VBLUR	arg	vblur	GPU and display	u	eagl.c,eagl_app.c	
 VIRTIO_BLK	arg	virtio_blk	Storage and APFS	k	hakios.virtio_blk.c	
 VIRTIO_INPUT	arg	virtio_input	Touch and buttons	k	hakios.virtio_input.c	
 VIRTIO_SOUND	arg	virtio_sound	Audio and battery	k	hakios.virtio_sound.c	
+VOICE_AUDIO	arg	voice_audio	Audio and battery	k	hakios.munch_x55.c,hakios.sound.c	X55 call audio stages: 1 mailbox, 2 passive MVM/CVS, 3 two-way audio
+VOICE_BELOW	arg	voice_below	User space	k	hakios.munch_x55.c	Minimum call attenuation in eighths of a dB (96 through 768)
+VOICE_CODEC_DIAG	arg	voice_codec_diag	User space	k	hakios.munch_x55.c	Subscribe to numeric QMI VOICE speech codec diagnostics
+VOICE_CVP	arg	voice_cvp	User space	k	hakios.munch_x55.c	CVP media-format API. Stage 3 requires the stereo mixer in API 2
+VOICE_MIC	arg	voice_mic	Audio and battery	k	hakios.sound.c	Claim the physical TX port for voice_audio=3
+VOICE_QRTR_FWD	arg	voice_qrtr_fwd	User space	k	hakios.munch_x55.c	Forward services and QRTR datagrams between X55 and ADSP.
+VOICE_ROUTE	arg	voice_route	User space	k	hakios.munch_x55.c	Initial output for voice_audio=3: receiver (0) or speaker (1)
+VOICE_ROUTE_IOS	arg	voice_route_ios	User space	k	hakios.munch_x55.c	Enable the receiver HAL route and InCallService Speaker toggle
+VOICE_SAT	arg	voice_sat	User space	k	hakios.munch_x55.c	Enable the ADSP mhi_sat link and the X55 offload event ring
+VOICE_SERVREG_FWD	arg	voice_servreg_fwd	User space	k	hakios.munch_x55.c	Forward only QRTR service registry (64) between X55 and ADSP.
+VOICE_VOLUME	arg	voice_volume	User space	k	hakios.munch_x55.c	Call downlink volume from 0 through 100
+VOICE_VSID	arg	voice_vsid	User space	k	hakios.munch_x55.c	Override the passive session ID. Zero follows the active line
 WALLPAPER_CACHE	arg	wallpaper_cache	User space	u	inject_sb.c	the window that shows the wallpaper rasterized by the window server (CALayer's shouldRasterize), drawn from one texture instead of composed again
 WALLPAPER_FREEZE	arg	wallpaper_freeze	User space	u	inject_sb.c	the wallpaper as one still picture
 WDS_APN_LOCAL	arg	wds_apn_local	User space	k	hakios.munch_baseband.cpp	

@@ -11,3 +11,12 @@ not after a reboot to Android). The Wi-Fi address and serial number are blanked 
 If this package was assembled with CELLULAR=1, it includes the Munch SIM/signal boot arguments. The prebuilt userland lacks TELEPHONY=1, so this alone is not a complete working SIM/cellular setup. Mobile data, SMS and calls also need additional userland and boot options.
 
 This folder holds Apple's files (from the IPSW), your phone's firmware and your Wi-Fi password: keep it to yourself.
+
+Optional Android DSU boot and kept iOS data
+
+  See DSU.md before installing. install-dsu.bat, dsu-status.bat,
+  start-keep-data.bat, update-dsu.bat, reset-dsu-data.bat and remove-dsu.bat
+  use the Android DSU slot. Writing actions show a plan unless you pass
+  -Apply, then ask for confirmation. Supply the Android USB device privately
+  using -Serial or ANDROID_SERIAL. Add -DryRun for a plan without a phone.
+  After installation, boot-ios.ps1 -Dsu starts the read-only DSU test.
