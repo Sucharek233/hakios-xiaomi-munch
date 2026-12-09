@@ -45,6 +45,9 @@ fi
 if [ -d xnu-src/xnu-8796.121.2 ]; then
 	xnu/sync-drivers.sh xnu-src/xnu-8796.121.2 || exit 1
 	python3 tools/hakios-config.py kernel --tree xnu-src/xnu-8796.121.2 || exit 1
+	if grep -qx 'CONFIG_HAKIOS_MUNCH_WIFI=y' .config; then
+		tools/mk-ath11k.sh || exit 1
+	fi
 fi
 log=${KERNEL_LOG:-xnu-build.log}
 LC_ALL=C ./xnu-build.sh -k "$@" 2>&1 | tee "$log"

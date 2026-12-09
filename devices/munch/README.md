@@ -4,7 +4,7 @@ HakiOS on the Xiaomi POCO F4: the XNU kernel with the iOS 16.5 user space, start
 `fastboot boot`. Nothing is flashed and no partition of the phone is written; a reboot brings Android back
 as it was. This is a bring-up for people who want to work on it, not a system for daily use.
 
-Status as of 30 November 2026. "Works" means seen working on the phone, not only built.
+Status updated 9 December 2026. "Works" means seen working on the phone, not only built.
 
 ## What works
 
@@ -29,8 +29,8 @@ Status as of 30 November 2026. "Works" means seen working on the phone, not only
 | Flashlight | works | Control Center switches the PM8150L torch on and off and adjusts its level (`munch_torch=3`). The switching sequence, the hardware safety timer off included, is hakios-alioth's; no software time limit (`torch_max_s` sets one). A fault, 45 °C at the battery or the PMIC's temperature alarm puts it out |
 | Thermal | partial | 25 sensors read; the prime core and the GPU are slowed when hot; the stop at 105 degrees has not been seen |
 | Microphone | works | WCD938x ADC1 over SoundWire into decimator 0 (`mic=4`): Voice Memos records |
-| Cellular | partial | The X55 enters mission mode over PCIe 2, and both SIMs registered on LTE in the supplied RAM boot evidence. SpringBoard showed signal and operator. The dual-subscription provider, stock Cellular pane, Control Center status, and alternate line 2 signal query still need a RAM boot check. The MHI host and Sahara are from [hackios-op8pro](https://github.com/dekefake/hackios-op8pro). |
-| Bluetooth | works | QCA6390 on QUP0 SE6, on by default (`munch_bt=4`, bluetoothd and BlueTool in the standard image). Earbuds and speakers pair and connect from Settings and play A2DP (AAC-LC, 460800 baud). The kit takes iOS's audio plug-in from the user's own IPSW (`munch_bt_audio=1`). CoreBluetooth discovery is still open |
+| Cellular | experimental | The Cellular page and native CommCenter jobs loaded in the 9 December RAM test, but the X55 failed all three boot attempts during Sahara recovery after PCIe retraining. It never reached NAS registration: Control Center stayed on Searching, carrier and signal were blank, and data was unavailable. The data toggle is disabled while the kernel reports that state. Earlier runs reached mission mode, but cellular service is not currently working reliably. The MHI host and Sahara are from [hackios-op8pro](https://github.com/dekefake/hackios-op8pro). |
+| Bluetooth | experimental | In the 9 December source-built test, both `munch_bt=3` (115200 baud) and `munch_bt=4` (460800 baud) received the ROM response and began firmware transfer, but neither reached “iOS H4BC transport ready”; `bluetoothd` timed out. Earlier kit testing reached pairing and AAC-LC playback at 460800 baud. The current failure is unresolved; CoreBluetooth discovery also remains open. |
 | Deep sleep | not yet | idle cores wait in WFI; no power collapse, no system suspend |
 | Passcode, Apple ID, Face ID | not yet | there is no Secure Enclave |
 | Persistent data | by design not | everything lives in RAM; a reboot loses it |
@@ -62,29 +62,45 @@ make munch_defconfig DEVICE=munch
 make kernel JOBS=12
 (cd userland && GL=1 REST=1 ./build.sh)
 ./xl ramdisk userland/system.apfs      # once per loader session
-XL_SECS=1800 ./xl run                  # the kernel's arguments come from the .config
+XL_CMDLINE="$(tools/hakios-config.py args) fb_backlight=1" XL_SECS=1800 ./xl run
 ```
 
-`tools/mk-winboot.sh` makes a folder with `boot-ios.bat` for starting it from Windows without WSL.
+`tools/make-kernel.sh` also builds ath11k when the Munch Wi-Fi driver is selected. For a direct
+`./xl run`, `XL_CMDLINE` replaces the loader's default command line; it does not inherit `.config`.
+Use `tools/hakios-config.py args` to supply the configuration's checked arguments, then append
+run-specific options. `tools/mk-winboot.sh` makes a folder with `boot-ios.bat` for starting it from
+Windows without WSL.
 The general guide is `docs/getting-started/`; every kernel argument is in `docs/boot-args.md`.
 
 ### Cellular in RAM
 
-Use the Munch kernel configuration and build the iOS 16.5 RAM image from
-source with `HAKIOS_DEVICE=munch SYSTEM=1 TELEPHONY=1`. Add the selected
-arguments once to the working RAM boot line.
+The native CommCenter RAM profile requires the local iOS 16.5 (20F66) extraction and a source
+userland build; do not use `PREBUILT=1` or `TELEPHONY=1` for this profile. For the SIM/data image:
+
+```sh
+(cd userland && HAKIOS_DEVICE=munch MUNCH_COMMCENTER=1 MUNCH_DATA=1 GL=1 REST=1 ./build.sh)
+./xl ramdisk userland/system.apfs
+XL_CMDLINE="$(tools/hakios-config.py args) fb_backlight=1 munch_modem=7 munch_modem_sim=1 baseband=1 munch_commcenter=1 munch_modem_data=1 munch_cell_page=1" XL_SECS=1800 ./xl run
+```
+
+`MUNCH_COMMCENTER=1` stages the native 20F66 CommCenter profile; `MUNCH_DATA=1` adds the
+Munch data controls. The normal kit workflow does not build this profile: its `CELLULAR=1`
+option only adds the SIM/signal boot arguments, and does not by itself provide a working
+CommCenter or cellular data service.
 
 | Profile | Arguments | Extra image options |
 | --- | --- | --- |
-| SIM and signal | `munch_modem=7 munch_modem_sim=1 baseband=1` | |
-| SIM and data | `munch_modem=7 munch_modem_sim=1 baseband=1 munch_modem_data=1` | `MUNCH_DATA=1` |
-| SIM, data, SMS and calls | `munch_modem=7 munch_modem_sim=1 baseband=1 munch_modem_data=1 munch_modem_sms=1 munch_modem_voice=1 munch_modem_voice_audio=1 adsp=1 sound=4 mic=4` | `MUNCH_DATA=1 MUNCH_SMS=1 MUNCH_VOICE=1` |
+| SIM and signal | `munch_modem=7 munch_modem_sim=1 baseband=1 munch_commcenter=1` | `MUNCH_COMMCENTER=1` |
+| SIM and data | `munch_modem=7 munch_modem_sim=1 baseband=1 munch_commcenter=1 munch_modem_data=1 munch_cell_page=1` | `MUNCH_COMMCENTER=1 MUNCH_DATA=1` |
+| SIM, data, SMS and calls | `munch_modem=7 munch_modem_sim=1 baseband=1 munch_commcenter=1 munch_modem_data=1 munch_modem_sms=1 munch_modem_voice=1 munch_modem_voice_audio=1 adsp=1 sound=4 mic=4` | `MUNCH_COMMCENTER=1 MUNCH_DATA=1 MUNCH_SMS=1 MUNCH_VOICE=1` |
 
 `baseband=1` is the separate loader option that exposes cellular
-capability to iOS. The SIM profile uses the stock Settings > Cellular pane.
-With the data profile, `munch_cell_page=1` selects the HakiOS page for that
-RAM session. Keep `/private/var` in RAM and use the local iOS 16.5
-extraction and audio inputs required by the existing SMS and call builds.
+capability to iOS; `munch_commcenter=1` selects the native CommCenter RAM jobs. With the data
+profile, `munch_cell_page=1` selects the HakiOS Settings page for that RAM session. Keep
+`/private/var` in RAM and use the local iOS 16.5 extraction and audio inputs required by the
+existing SMS and call builds. The native profile made the Cellular page and controls appear in
+the 9 December test, but the modem did not boot successfully, so registration, signal and data
+remain unverified in that run.
 
 ### CPU composition at 120 Hz
 
@@ -114,7 +130,9 @@ reports `torch_idle` when selected and already stops monitoring once dark.
 For a regular RAM image, build from source with
 `MUNCH_BT_AUDIO=1 bash userland/build.sh`. The build takes the signed Bluetooth
 HAL from the local iOS 16.5 `sysimage/rootfs.dmg`. Boot with
-`wifi=1 munch_bt=4 munch_bt_audio=1` to make it available alongside the speaker HAL.
+`wifi=1 munch_bt=3 munch_bt_audio=1` for the 115200-baud baseline; `munch_bt=4` selects the
+experimental 460800-baud path. Both modes failed during firmware transfer in the 9 December
+source-built test, before the iOS transport became ready.
 With `munch_bt_rfr=1`, the UART receiver uses its FIFO watermark for flow control.
 Test that option separately after pairing and playback work.
 

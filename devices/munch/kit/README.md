@@ -16,19 +16,25 @@ Modelled on [xiongnemo/hakios-alioth](https://github.com/xiongnemo/hakios-alioth
 
 ## Building and publishing the kit
 
-The [kit workflow](../../../.github/workflows/kit.yml) builds the kernel and userland from the checked-out source,
-then packages them with the checked-in System Check and Mu-Silicium assets. It downloads the iOS 16.5 IPSW only to
-extract system files needed for linking and userland compilation; the IPSW and phone-specific firmware are not
-included. Run the workflow manually to get an Actions artifact, or push a new `kit-v*` tag to publish a GitHub
-Release; do not reuse the old `kit-v1.2` tag.
-The package's `source/` tree and `prebuilt/BUILD` metadata both identify the exact source commit used.
+The [kit workflow](../../../.github/workflows/kit.yml) runs on `workflow_dispatch` or a pushed `kit-v*` tag. It builds
+from a clean checkout on Ubuntu, then packages the kernel and userland with the checked-in System Check and
+Mu-Silicium assets. A manual run uploads a `munch-kit-dev-<commit>` Actions artifact; a version tag uploads the kit
+artifact and publishes a GitHub Release. The old `kit-v1.2` tag is deliberately rejected.
 
-The kit build uses `GL=1 REST=1 METAL=1 COMPILE_ONLY=1` for the Munch userland. `COMPILE_ONLY=1` builds the current
-programs and libraries without creating phone-ready APFS images. Cellular is off by default. `CELLULAR=1` adds the
-Munch SIM/signal boot arguments (`munch_modem=7 munch_modem_sim=1 baseband=1`). The kit's prebuilt userland does
-not include `TELEPHONY=1`, so these arguments alone do not make a complete working SIM/signal image. See
-`devices/munch/README.md` for the source-build requirements; mobile data, SMS and calls need additional userland
-and boot options.
+The workflow installs its Linux and iOS cross-build dependencies, builds the Munch kernel (including ath11k when
+Munch Wi-Fi is selected), downloads the iOS 16.5 (20F66) IPSW for the iPhone X, and extracts only the system files
+needed for userland linking. It builds Mesa and the userland in compile-only mode, then records the source commit in
+both `source/` and `prebuilt/BUILD`. The IPSW and phone-specific firmware are not included. Assembly on your computer
+later reads or pulls the required phone firmware and makes the bootable APFS images.
+
+The kit userland build uses `GL=1 REST=1 METAL=1 COMPILE_ONLY=1`; it builds programs and libraries but does not create
+phone-ready APFS images. Cellular is off by default. `CELLULAR=1` during assembly adds
+`munch_modem=7 munch_modem_sim=1 baseband=1`; it does not build or enable the native CommCenter profile. The native
+CommCenter/data profile is not part of this prebuilt workflow: it requires a local source userland build against the
+iOS 16.5 system extraction. In the 9 December source-built test, the Cellular page appeared with the native
+CommCenter jobs enabled, but the X55 failed during Sahara boot and never registered. Thus the current kit workflow
+can build and publish a fresh package, but cannot by itself produce working cellular service. See
+`devices/munch/README.md` for the tested status and source-build options.
 
 ## What you need
 
@@ -104,6 +110,7 @@ calibration. On a Windows drive under WSL, restrict access to your account with 
   kernel stops early on another version, say which one in an issue.
 - A boot that resets back to Android in its first seconds has not been seen since kit 1.2 (the likely cause, in the camera's SMMU code, is
   fixed). If it happens, say so in an issue with what you were doing.
-- Cellular is off by default. `CELLULAR=1` adds the Munch SIM/signal boot arguments, but the prebuilt userland
-  lacks `TELEPHONY=1`; mobile data, SMS and calls also need additional userland and boot options.
+- Cellular is off by default. `CELLULAR=1` only adds the Munch X55 SIM/signal boot arguments; the prebuilt workflow
+  does not include native CommCenter. A separate local source build is needed for that profile, and modem
+  registration is currently failing during X55 Sahara boot.
 - iOS runs from RAM: settings and data are gone after a reboot.
