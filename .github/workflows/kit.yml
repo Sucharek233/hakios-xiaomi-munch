@@ -1,0 +1,154 @@
+# Build the public, firmware-free half of a Munch kit: the XNU kernel with this
+# phone's drivers, our programs and libraries for iOS 16.5, and the scripts that
+# assemble the bootable package on the user's own computer.
+#
+# The iOS 16.5 IPSW is fetched from Apple's public servers only while linking the
+# userland; nothing of it, and no phone firmware, goes into the kit.
+#
+# Run it by hand (Actions > Munch kit > Run workflow) for a temporary artifact, or
+# push a kit-v* tag to publish a Release.
+name: Munch kit
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['kit-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      version: ${{ steps.kit.outputs.version }}
+    steps:
+      - name: Make room on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost /usr/local/.ghcup /usr/share/swift
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Host packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential clang lld llvm flex bison m4 perl python3 python3-venv \
+            autoconf automake libtool gawk git curl xz-utils lz4 meson ninja-build zip unzip cpio bc pkg-config \
+            python3-dev uuid-dev libbsd-dev libbz2-dev libcrypt-dev libexpat1-dev libffi-dev libfl-dev \
+            liblz4-dev libmd-dev libncurses-dev libplist-dev libssl-dev libxml2-dev libxxhash-dev zlib1g-dev \
+            > /dev/null
+          # XNU's build wants GNU awk: mawk breaks its system call table.
+          sudo update-alternatives --set awk /usr/bin/gawk
+
+      - name: 7-Zip for APFS
+        run: |
+          curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o "$RUNNER_TEMP/7z.tar.xz" \
+            https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz
+          sudo tar -xJf "$RUNNER_TEMP/7z.tar.xz" -C /usr/local/bin 7zz
+          sudo ln -sf /usr/local/bin/7zz /usr/local/bin/7z
+          7z | head -2
+
+      - name: ldid
+        run: |
+          git init -q /tmp/ldid
+          git -C /tmp/ldid fetch -q --depth 1 https://github.com/ProcursusTeam/ldid.git af86971ae72ec3ed3d0a699107c4e882324c941b
+          git -C /tmp/ldid checkout -q FETCH_HEAD
+          make -C /tmp/ldid -j4 > /dev/null
+          sudo install -m 755 /tmp/ldid/ldid /usr/local/bin/ldid
+          command -v ldid
+
+      - name: Theos toolchain and iOS 16.5 SDK
+        run: |
+          T=$HOME/theos
+          mkdir -p "$T/toolchain/linux/iphone" "$T/sdks" "$RUNNER_TEMP/tc"
+          curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o "$RUNNER_TEMP/ios-toolchain.tar.xz" \
+            https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz
+          tar -xJf "$RUNNER_TEMP/ios-toolchain.tar.xz" -C "$RUNNER_TEMP/tc"
+          c=$(find "$RUNNER_TEMP/tc" -path '*/bin/clang' \( -type f -o -type l \) | head -1)
+          [ -n "$c" ] || { echo "no bin/clang in the Theos toolchain archive"; exit 1; }
+          cp -a "$(dirname "$(dirname "$c")")"/. "$T/toolchain/linux/iphone/"
+          git clone -q --filter=blob:none --sparse --depth 1 https://github.com/theos/sdks "$T/sdks-git"
+          git -C "$T/sdks-git" sparse-checkout set iPhoneOS16.5.sdk
+          ln -s ../sdks-git/iPhoneOS16.5.sdk "$T/sdks/iPhoneOS16.5.sdk"
+          echo "THEOS=$T" >> "$GITHUB_ENV"
+          "$T/toolchain/linux/iphone/bin/clang" --version | head -1
+
+      - name: Build the kit
+        id: kit
+        env:
+          JOBS: 4
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=${GITHUB_REF_NAME#kit-v}
+          else
+            version="dev-${GITHUB_SHA:0:8}"
+          fi
+          bash devices/munch/kit/build-kit.sh "$RUNNER_TEMP/munch-kit" "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          z=$(ls "$RUNNER_TEMP"/munch-kit/munch-kit-*.zip)
+          unzip -l "$z" | grep -E 'kernel-munch\.bin|libhakios\.metal\.dylib|libhakios\.air\.dylib' \
+            || { echo "the kit has no kernel or Metal driver"; exit 1; }
+          echo "KIT_ZIP=$z" >> "$GITHUB_ENV"
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munch-kit-logs
+          path: |
+            ${{ runner.temp }}/munch-kit/*.log
+            xnu-deps/*.log
+            xnu-build.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload kit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: munch-kit
+          path: ${{ env.KIT_ZIP }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/kit-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: munch-kit
+          path: ${{ runner.temp }}/munch-kit
+
+      - name: Publish the kit release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
+          The kernel with the drivers of the POCO F4 (munch) and our programs for
+          iOS 16.5, built from this repository alone: half of a bootable package.
+
+          Unpack it and run `assemble.bat` (Windows, with WSL) or `assemble.sh`
+          (Linux) with the phone connected in Android. Assembly downloads the IPSW
+          from Apple's servers, reads the firmware from your own phone (root
+          needed), asks for your Wi-Fi and writes the package, `ios-munch/`, with
+          `start.bat`.
+
+          The kit does not contain an IPSW, system images, phone firmware/EFS,
+          saved Wi-Fi credentials, or Apple ID/SAP assets.
+          EOF
+          gh release create "$GITHUB_REF_NAME" \
+            "$RUNNER_TEMP/munch-kit/munch-kit-$VERSION.zip" \
+            --title "munch kit $VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"

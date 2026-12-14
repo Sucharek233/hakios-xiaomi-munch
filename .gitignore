@@ -25,6 +25,8 @@
 !/COMMUNITY.md
 !/COMPLIANCE.md
 !/THIRD_PARTY_LICENSES.md
+!/.github/
+!/.github/workflows/kit.yml
 !/devices/
 !/socs/
 !/drivers/
