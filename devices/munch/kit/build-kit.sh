@@ -90,11 +90,27 @@ if [ "${PACKAGE_ONLY:-0}" != 1 ]; then
 	if ! make -C "$ROOT" munch_defconfig DEVICE=munch > "$OUT/munch-kit.config.log" 2>&1; then
 		fail_log "$OUT/munch-kit.config.log" "Munch configuration failed"
 	fi
+	# The QCA6390 is run by Linux's ath11k (tools/mk-ath11k.sh). xnu-build.sh links its object
+	# only when it is already there, so without this step the kernel is built with hakios.lx.c's
+	# stubs instead: no Wi-Fi, and the QCA6390's Bluetooth side never comes up either
+	# (devices/munch/README.md: Bluetooth starts after the Wi-Fi radio's bring-up).
+	log "building the Wi-Fi driver (ath11k)"
+	if ! (
+		cd "$ROOT"
+		[ -d xnu-src/xnu-8796.121.2 ] || xnu/apply.sh
+		[ -e xnu-deps/host/bin/ld64 ] || xnu-deps/setup.sh
+		tools/mk-ath11k.sh
+	) > "$OUT/munch-kit.ath11k.log" 2>&1; then
+		fail_log "$OUT/munch-kit.ath11k.log" "the Wi-Fi driver (ath11k) did not build"
+	fi
 	if ! make -C "$ROOT" kernel DEVICE=munch JOBS="$JOBS" > "$OUT/munch-kit.kernel.log" 2>&1; then
 		fail_log "$OUT/munch-kit.kernel.log" "kernel build failed"
 	fi
 fi
 [ -s "$ROOT/hakios-kernel" ] || die "kernel build produced no hakios-kernel"
+# A kernel without ath11k still builds and boots, but the phone then has no Wi-Fi and no Bluetooth.
+grep -aq 'ath11k_core_init' "$ROOT/hakios-kernel" ||
+	die "the kernel has no ath11k Wi-Fi driver (the QCA6390 stays off, Bluetooth included)"
 if [ "${PACKAGE_ONLY:-0}" != 1 ]; then
 	source "$ROOT/xnu-env.sh"
 	command -v ld64 >/dev/null || die "cctools ld64 is unavailable after kernel setup; check the Theos toolchain"

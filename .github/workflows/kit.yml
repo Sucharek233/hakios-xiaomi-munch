@@ -36,11 +36,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Cache the Wi-Fi driver's sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            xnu-deps/build/ath11k/linux-7.0.14.tar.xz
+            xnu-deps/build/ath11k/freebsd-15.1-src.txz
+          key: ath11k-src-${{ runner.os }}-${{ hashFiles('tools/mk-ath11k.sh') }}
+
       - name: Host packages
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential clang lld llvm flex bison m4 perl python3 python3-venv \
-            autoconf automake libtool gawk git curl xz-utils lz4 meson ninja-build zip unzip cpio bc pkg-config \
+            autoconf automake libtool gawk git curl xz-utils lz4 meson ninja-build zip unzip cpio bc pkg-config patch \
             python3-dev uuid-dev libbsd-dev libbz2-dev libcrypt-dev libexpat1-dev libffi-dev libfl-dev \
             liblz4-dev libmd-dev libncurses-dev libplist-dev libssl-dev libxml2-dev libxxhash-dev zlib1g-dev \
             > /dev/null
@@ -95,6 +103,8 @@ jobs:
           z=$(ls "$RUNNER_TEMP"/munch-kit/munch-kit-*.zip)
           unzip -l "$z" | grep -E 'kernel-munch\.bin|libhakios\.metal\.dylib|libhakios\.air\.dylib' \
             || { echo "the kit has no kernel or Metal driver"; exit 1; }
+          unzip -p "$z" '*/prebuilt/kernel-munch.bin' | grep -aq ath11k_core_init \
+            || { echo "the kit's kernel has no ath11k Wi-Fi driver"; exit 1; }
           echo "KIT_ZIP=$z" >> "$GITHUB_ENV"
 
       - name: Upload build logs
